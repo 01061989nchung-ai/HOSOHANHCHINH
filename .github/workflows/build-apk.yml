@@ -38,8 +38,6 @@ jobs:
           set -x
           export SDK=/usr/local/lib/android/sdk
           echo "SDK=$SDK"
-          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
-          echo "ANDROID_NDK_HOME=$SDK/ndk/25.2.9519653" >> $GITHUB_ENV
           ls -la "$SDK"
           find "$SDK/cmdline-tools" -name sdkmanager -type f | head -3
 
@@ -56,24 +54,34 @@ jobs:
           # Install required SDK packages
           "$SDKMGR" --install "platform-tools" "platforms;android-33" "build-tools;33.0.0" > /dev/null 2>&1 || true
 
-          # Make buildozer use this SDK
-          mkdir -p "$HOME/.buildozer/android/platform"
-          ln -sfn "$SDK" "$HOME/.buildozer/android/platform/android-sdk"
-          ls -la "$HOME/.buildozer/android/platform/"
-
       - name: Install buildozer and dependencies
         run: |
           pip install --upgrade pip
           pip install buildozer cython==0.29.36
 
-      - name: Build APK with buildozer
+      - name: Build APK with buildozer (using pre-installed SDK)
         shell: bash
         env:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/25.2.9519653
         run: |
+          set -x
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+
+          # Remove buildozer's cached SDK so it uses system SDK
+          rm -rf "$HOME/.buildozer/android/platform/android-sdk"
+          rm -rf "$HOME/.buildozer/android/platform/android-ndk-r25b"
+
+          # Symlink system SDK to buildozer's expected location
+          mkdir -p "$HOME/.buildozer/android/platform"
+          ln -sfn "$ANDROID_SDK_ROOT" "$HOME/.buildozer/android/platform/android-sdk"
+          ln -sfn "$ANDROID_NDK_HOME" "$HOME/.buildozer/android/platform/android-ndk-r25b"
+
+          # Verify symlinks
+          ls -la "$HOME/.buildozer/android/platform/"
+
+          # Run buildozer
           buildozer android debug
 
       - name: Upload APK artifact
