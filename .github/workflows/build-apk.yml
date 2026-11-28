@@ -92,13 +92,41 @@ jobs:
           # Clone python-for-android first, then patch pip handling, then build
           git clone -b master --single-branch https://github.com/kivy/python-for-android.git /home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android
           python3 - <<'PYEOF'
+          import re
           p = "/home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android/pythonforandroid/build.py"
           s = open(p, encoding="utf-8").read()
-          old = '"source venv/bin/activate && pip install -U pip"'
-          new = '"source venv/bin/activate && python -m ensurepip --upgrade"'
-          if old not in s:
-              raise SystemExit("PATCH_PATTERN_NOT_FOUND")
-          open(p, "w", encoding="utf-8").write(s.replace(old, new))
+
+          # Patch 1: avoid "pip install -U pip" ImportError in build venv
+          old1 = '"source venv/bin/activate && pip install -U pip"'
+          new1 = '"source venv/bin/activate && python -m ensurepip --upgrade"'
+          if old1 not in s:
+              raise SystemExit("PATCH1_NOT_FOUND")
+          s = s.replace(old1, new1)
+
+          # Patch 2: add --platform/--python-version when installing pure-python deps
+          old2 = '''            shprint(sh.bash, '-c', (
+                "venv/bin/pip " +
+                "install -v --target '{0}' --no-deps -r requirements.txt"
+            ).format(ctx.get_site_packages_dir(arch).replace("'", "'\\"'\\"'")),
+                    _env=copy.copy(env))'''
+          new2 = '''            platforms = []
+            for tag in PyProjectRecipe.get_wheel_platform_tags(arch.arch, ctx):
+                platforms.append(f"--platform={tag}")
+            try:
+                pyver = Recipe.get_recipe("hostpython3", ctx).version
+            except Exception:
+                pyver = ctx.python_recipe.major_minor_version_string
+            plat_args = " ".join(platforms) + f" --python-version {pyver} --only-binary=:all:"
+            shprint(sh.bash, '-c', (
+                "venv/bin/pip " +
+                "install -v --target '{0}' --no-deps " + plat_args + " -r requirements.txt"
+            ).format(ctx.get_site_packages_dir(arch).replace("'", "'\\"'\\"'")),
+                    _env=copy.copy(env))'''
+          if old2 not in s:
+              raise SystemExit("PATCH2_NOT_FOUND")
+          s = s.replace(old2, new2)
+
+          open(p, "w", encoding="utf-8").write(s)
           print("p4a patched OK")
           PYEOF
 
