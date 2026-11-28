@@ -1,0 +1,64 @@
+name: Build HoSoHanhChinh v5.0 EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'kiem_tra_ho_so_app_v5.0.py'
+      - 'ocr_v5_improvements.py'
+      - 'build_exe.bat'
+      - '.github/workflows/build-exe.yml'
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller python-docx openpyxl pillow numpy pypdfium2
+          pip install rapidocr_onnxruntime || echo "RapidOCR install failed, continuing without it"
+
+      - name: Build EXE with PyInstaller
+        shell: bash
+        run: |
+          ARGS=(--noconfirm --onefile --windowed
+                --name "HoSoHanhChinh_v5.0"
+                --hidden-import docx
+                --hidden-import ocr_v5_improvements
+                --collect-all docx)
+          # Optional packages: only collect them when actually installed
+          for pkg in pypdfium2 rapidocr_onnxruntime onnxruntime openpyxl PIL numpy; do
+            if python -c "import ${pkg}" 2>/dev/null; then
+              ARGS+=(--collect-all "$pkg")
+              echo "collected: $pkg"
+            else
+              echo "skipped (not installed): $pkg"
+            fi
+          done
+          pyinstaller "${ARGS[@]}" kiem_tra_ho_so_app_v5.0.py
+
+      - name: List build output
+        shell: bash
+        run: |
+          ls -la dist/ || true
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hosohanhchinh-v5.0-exe
+          path: dist/*.exe
+          retention-days: 30
+          if-no-files-found: error
