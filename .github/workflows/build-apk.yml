@@ -56,6 +56,12 @@ jobs:
           "$SDKMGR" --install "platform-tools" "platforms;android-33" "build-tools;33.0.0" "ndk;25.2.9519653"
           ls -la "$SDK/ndk/"
 
+          # Buildozer 1.5 expects sdkmanager at $SDK/tools/bin/sdkmanager
+          mkdir -p "$SDK/tools/bin"
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$SDKMGR" > "$SDK/tools/bin/sdkmanager"
+          chmod +x "$SDK/tools/bin/sdkmanager"
+          "$SDK/tools/bin/sdkmanager" --version
+
       - name: Install buildozer and dependencies
         run: |
           pip install --upgrade pip
