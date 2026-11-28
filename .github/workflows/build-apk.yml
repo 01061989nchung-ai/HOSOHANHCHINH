@@ -91,7 +91,6 @@ jobs:
 
           # Clone python-for-android first, then patch pip handling, then build
           git clone -b master --single-branch https://github.com/kivy/python-for-android.git /home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android
-          pip install -e /home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android
           python3 - <<'PYEOF'
           import re
           p = "/home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android/pythonforandroid/build.py"
@@ -116,23 +115,33 @@ jobs:
           m2 = pat2.search(s)
           if not m2:
               raise SystemExit("PATCH2_NOT_FOUND")
-          s = s[:m2.start()] + r'''platforms = []
-            for tag in PyProjectRecipe.get_wheel_platform_tags(arch.arch, ctx):
-                platforms.append(f"--platform={tag}")
-            try:
-                pyver = Recipe.get_recipe("hostpython3", ctx).version
-            except Exception:
-                pyver = ctx.python_recipe.major_minor_version_string
-            plat_args = " ".join(platforms) + f" --python-version {pyver} --only-binary=:all:"
-            shprint(sh.bash, '-c', (
-                "venv/bin/pip " +
-                "install -v --target '{0}' --no-deps " + plat_args + " -r requirements.txt"
-            ).format(ctx.get_site_packages_dir(arch).replace("'", "'\"'\"'")),
-                    _env=copy.copy(env))''' + s[m2.end():]
+
+          # NOTE: build the replacement from explicit string literals so the
+          # result does not depend on YAML/heredoc indentation stripping.
+          lines = [
+              "platforms = []",
+              "            for tag in PyProjectRecipe.get_wheel_platform_tags(arch.arch, ctx):",
+              '                platforms.append(f"--platform={tag}")',
+              "            try:",
+              '                pyver = Recipe.get_recipe("hostpython3", ctx).version',
+              "            except Exception:",
+              "                pyver = ctx.python_recipe.major_minor_version_string",
+              '            plat_args = " ".join(platforms) + f" --python-version {pyver} --only-binary=:all:"',
+              "            shprint(sh.bash, '-c', (",
+              '                "venv/bin/pip " +',
+              '                "install -v --target \'{0}\' --no-deps " + plat_args + " -r requirements.txt"',
+              r'''            ).format(ctx.get_site_packages_dir(arch).replace("'", "'\"'\"'")),''',
+              "                    _env=copy.copy(env))",
+          ]
+          s = s[:m2.start()] + "\n".join(lines) + s[m2.end():]
 
           open(p, "w", encoding="utf-8").write(s)
           print("p4a patched OK")
           PYEOF
+
+          # Validate the patched p4a source compiles before building
+          python3 -m py_compile /home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android/pythonforandroid/build.py
+          echo "p4a build.py syntax OK"
 
           buildozer android debug
 
