@@ -12,7 +12,9 @@ orientation = portrait
 fullscreen = 0
 
 android.permissions = CAMERA,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,INTERNET
-android.features = android.hardware.camera,android.hardware.camera.autofocus
+# NOTE: android.features is not supported by python-for-android's apk
+# command yet (buildozer would pass an unrecognized "--feature" flag),
+# so it must stay disabled here.
 
 android.api = 33
 android.minapi = 24
