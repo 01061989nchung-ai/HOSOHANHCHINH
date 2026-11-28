@@ -28,49 +28,53 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev \
-            libtinfo5 cmake libffi-dev libssl-dev
+          sudo apt-get install -y git zip unzip autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake \
+            libffi-dev libssl-dev
 
       - name: Prepare pre-installed Android SDK
+        shell: bash
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls -la "$ANDROID_HOME"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          # Accept all SDK licenses (pre-installed sdkmanager path)
-          SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          set -x
+          export SDK=/usr/local/lib/android/sdk
+          echo "SDK=$SDK"
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$SDK/ndk/25.2.9519653" >> $GITHUB_ENV
+          ls -la "$SDK"
+          find "$SDK/cmdline-tools" -name sdkmanager -type f | head -3
+
+          # Accept all licenses
+          SDKMGR=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -1)
           echo "SDKMGR=$SDKMGR"
-          if [ -n "$SDKMGR" ]; then
-            yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
-          fi
-          # Ensure license files exist
-          mkdir -p "$ANDROID_HOME/licenses"
-          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$ANDROID_HOME/licenses/android-sdk-license"
-          echo "8933bad161af4178b1185d1a37fbf41ea5269c55" >> "$ANDROID_HOME/licenses/android-sdk-license"
-          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          mkdir -p "$SDK/licenses"
+          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK/licenses/android-sdk-license"
+          echo "8933bad161af4178b1185d1a37fbf41ea5269c55" >> "$SDK/licenses/android-sdk-license"
+          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK/licenses/android-sdk-preview-license"
+          echo "d56f5187479451eabf01fb78af6dfcb132a048da" >> "$SDK/licenses/android-sdk-license"
+
+          # Install required SDK packages
+          "$SDKMGR" --install "platform-tools" "platforms;android-33" "build-tools;33.0.0" > /dev/null 2>&1 || true
+
+          # Make buildozer use this SDK
+          mkdir -p "$HOME/.buildozer/android/platform"
+          ln -sfn "$SDK" "$HOME/.buildozer/android/platform/android-sdk"
+          ls -la "$HOME/.buildozer/android/platform/"
 
       - name: Install buildozer and dependencies
         run: |
           pip install --upgrade pip
           pip install buildozer cython==0.29.36
-          pip install kivy
-
-      - name: Configure buildozer for pre-installed SDK
-        run: |
-          # Use pre-installed SDK via env; remove hard-coded SDK/NDK versions
-          sed -i 's|^android.sdk = .*|# android.sdk = 33|' buildozer.spec
-          sed -i 's|^android.ndk = .*|android.ndk = 25b|' buildozer.spec
-          sed -i 's|^android.api = .*|android.api = 33|' buildozer.spec
-          cat buildozer.spec | grep android
 
       - name: Build APK with buildozer
+        shell: bash
         env:
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/25.2.9519653
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/25.2.9519653
         run: |
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          yes | buildozer android debug 2>&1 | tail -60
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          buildozer android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -78,7 +82,7 @@ jobs:
           name: hosohanhchinh-v5.0-apk
           path: bin/*.apk
           retention-days: 30
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: List build output
         if: always()
