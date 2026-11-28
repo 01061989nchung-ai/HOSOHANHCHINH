@@ -91,9 +91,8 @@ jobs:
 
           # Patch p4a: reset pip in the build venv via ensurepip instead of
           # "pip install -U pip" (which fails with ImportError in current envs)
-          P4A_DIR="$HOME/.buildozer/android/platform/python-for-android"
           python3 - <<'PYEOF'
-          p = "/home/runner/.buildozer/android/platform/python-for-android/pythonforandroid/build.py"
+          p = "/home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android/pythonforandroid/build.py"
           s = open(p, encoding="utf-8").read()
           old = '"source venv/bin/activate && pip install -U pip"'
           new = '"source venv/bin/activate && python -m ensurepip --upgrade"'
