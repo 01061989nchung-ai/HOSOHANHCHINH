@@ -91,6 +91,7 @@ jobs:
 
           # Clone python-for-android first, then patch pip handling, then build
           git clone -b master --single-branch https://github.com/kivy/python-for-android.git /home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android
+          pip install -e /home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android
           python3 - <<'PYEOF'
           import re
           p = "/home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android/pythonforandroid/build.py"
