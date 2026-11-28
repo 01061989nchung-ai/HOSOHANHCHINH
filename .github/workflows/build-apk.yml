@@ -104,12 +104,18 @@ jobs:
           s = s.replace(old1, new1)
 
           # Patch 2: add --platform/--python-version when installing pure-python deps
-          old2 = '''            shprint(sh.bash, '-c', (
-                "venv/bin/pip " +
-                "install -v --target '{0}' --no-deps -r requirements.txt"
-            ).format(ctx.get_site_packages_dir(arch).replace("'", "'\\"'\\"'")),
-                    _env=copy.copy(env))'''
-          new2 = '''            platforms = []
+          pat2 = re.compile(
+              r"""shprint\(sh\.bash, '-c', \(\s*"""
+              r'''"venv/bin/pip " \+\s*'''
+              r'''"install -v --target '\{0\}' --no-deps -r requirements\.txt"\s*'''
+              r"""\)\.format\(ctx\.get_site_packages_dir\(arch\)\.replace\("'", "'\\"'\\"'"\)\),\s*"""
+              r"""_env=copy\.copy\(env\)\)""",
+              re.M,
+          )
+          m2 = pat2.search(s)
+          if not m2:
+              raise SystemExit("PATCH2_NOT_FOUND")
+          s = s[:m2.start()] + r'''platforms = []
             for tag in PyProjectRecipe.get_wheel_platform_tags(arch.arch, ctx):
                 platforms.append(f"--platform={tag}")
             try:
@@ -120,11 +126,8 @@ jobs:
             shprint(sh.bash, '-c', (
                 "venv/bin/pip " +
                 "install -v --target '{0}' --no-deps " + plat_args + " -r requirements.txt"
-            ).format(ctx.get_site_packages_dir(arch).replace("'", "'\\"'\\"'")),
-                    _env=copy.copy(env))'''
-          if old2 not in s:
-              raise SystemExit("PATCH2_NOT_FOUND")
-          s = s.replace(old2, new2)
+            ).format(ctx.get_site_packages_dir(arch).replace("'", "'\"'\"'")),
+                    _env=copy.copy(env))''' + s[m2.end():]
 
           open(p, "w", encoding="utf-8").write(s)
           print("p4a patched OK")
