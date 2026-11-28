@@ -89,8 +89,8 @@ jobs:
           test -d "$HOME/.buildozer/android/platform/android-sdk/platforms/android-33"
           test -f "$HOME/.buildozer/android/platform/android-ndk-r25b/source.properties"
 
-          # Patch p4a: reset pip in the build venv via ensurepip instead of
-          # "pip install -U pip" (which fails with ImportError in current envs)
+          # Clone python-for-android first, then patch pip handling, then build
+          git clone -b master --single-branch https://github.com/kivy/python-for-android.git /home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android
           python3 - <<'PYEOF'
           p = "/home/runner/work/HOSOHANHCHINH/HOSOHANHCHINH/.buildozer/android/platform/python-for-android/pythonforandroid/build.py"
           s = open(p, encoding="utf-8").read()
