@@ -32,18 +32,19 @@ jobs:
             zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake \
             libffi-dev libssl-dev
 
-      - name: Prepare pre-installed Android SDK
+      - name: Prepare Android SDK and NDK
         shell: bash
         run: |
           set -x
           export SDK=/usr/local/lib/android/sdk
           echo "SDK=$SDK"
           ls -la "$SDK"
-          find "$SDK/cmdline-tools" -name sdkmanager -type f | head -3
 
-          # Accept all licenses
           SDKMGR=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -1)
           echo "SDKMGR=$SDKMGR"
+          test -n "$SDKMGR"
+
+          # Accept all licenses
           yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
           mkdir -p "$SDK/licenses"
           echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK/licenses/android-sdk-license"
@@ -51,15 +52,16 @@ jobs:
           echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK/licenses/android-sdk-preview-license"
           echo "d56f5187479451eabf01fb78af6dfcb132a048da" >> "$SDK/licenses/android-sdk-license"
 
-          # Install required SDK packages
-          "$SDKMGR" --install "platform-tools" "platforms;android-33" "build-tools;33.0.0" > /dev/null 2>&1 || true
+          # Install required packages: platform tools, API 33, build tools, NDK r25b
+          "$SDKMGR" --install "platform-tools" "platforms;android-33" "build-tools;33.0.0" "ndk;25.2.9519653"
+          ls -la "$SDK/ndk/"
 
       - name: Install buildozer and dependencies
         run: |
           pip install --upgrade pip
           pip install buildozer cython==0.29.36
 
-      - name: Build APK with buildozer (using pre-installed SDK)
+      - name: Build APK with buildozer
         shell: bash
         env:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -69,19 +71,18 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
 
-          # Remove buildozer's cached SDK so it uses system SDK
+          # Replace any buildozer-cached SDK/NDK with symlinks to system ones
           rm -rf "$HOME/.buildozer/android/platform/android-sdk"
           rm -rf "$HOME/.buildozer/android/platform/android-ndk-r25b"
-
-          # Symlink system SDK to buildozer's expected location
           mkdir -p "$HOME/.buildozer/android/platform"
           ln -sfn "$ANDROID_SDK_ROOT" "$HOME/.buildozer/android/platform/android-sdk"
           ln -sfn "$ANDROID_NDK_HOME" "$HOME/.buildozer/android/platform/android-ndk-r25b"
 
-          # Verify symlinks
+          # Verify targets resolve
           ls -la "$HOME/.buildozer/android/platform/"
+          test -d "$HOME/.buildozer/android/platform/android-sdk/platforms/android-33"
+          test -f "$HOME/.buildozer/android/platform/android-ndk-r25b/source.properties"
 
-          # Run buildozer
           buildozer android debug
 
       - name: Upload APK artifact
