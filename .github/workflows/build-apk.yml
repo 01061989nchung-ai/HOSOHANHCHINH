@@ -4,16 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - 'hosohanhchinh_android.py'
-      - 'ocr_v5_improvements.py'
-      - 'buildozer.spec'
-      - 'main.py'
 
 jobs:
   build-apk:
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: Checkout repository
@@ -24,13 +19,26 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk python3-pip autoconf \
-            libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev \
+            git zip unzip autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev \
             libtinfo5 cmake libffi-dev libssl-dev
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 33
+          build-tools: 33.0.0
+          ndk: 25b
 
       - name: Install buildozer and dependencies
         run: |
@@ -38,32 +46,28 @@ jobs:
           pip install buildozer cython==0.29.36
           pip install kivy
 
-      - name: Prepare source files
+      - name: Accept licenses
         run: |
-          ls -la
-          if [ ! -f ocr_v5_improvements.py ]; then
-            echo "ocr_v5_improvements.py not found"
-            exit 1
-          fi
-
-      - name: Accept Android SDK licenses
-        run: |
-          mkdir -p ~/.android
-          # Pre-accept all licenses
           yes | sdkmanager --licenses 2>/dev/null || true
-          # Create license files manually
-          mkdir -p "$HOME/.buildozer/android/platform/android-sdk/licenses"
-          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$HOME/.buildozer/android/platform/android-sdk/licenses/android-sdk-license"
-          echo "d56f5187479451eabf01fb78af6dfcb132a048da" >> "$HOME/.buildozer/android/platform/android-sdk/licenses/android-sdk-license"
-          echo "8933bad161af4178b1185d1a37fbf41ea5269c55" >> "$HOME/.buildozer/android/platform/android-sdk/licenses/android-sdk-license"
-          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$HOME/.buildozer/android/platform/android-sdk/licenses/android-sdk-preview-license"
-          echo "d975f751698a77b662f1254ddbeed3901e976f5a" > "$HOME/.buildozer/android/platform/android-sdk/licenses/google-gdk-license"
+
+      - name: Configure buildozer
+        run: |
+          # Point buildozer to the pre-installed SDK/NDK
+          export ANDROID_SDK_ROOT="$ANDROID_SDK_ROOT"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT"
+          # Update buildozer.spec to use env vars
+          sed -i 's|^android.sdk = .*|# android.sdk = 33|' buildozer.spec
+          sed -i 's|^android.ndk = .*|# android.ndk = 25b|' buildozer.spec
+          sed -i 's|^android.api = .*|android.api = 33|' buildozer.spec
 
       - name: Build APK with buildozer
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_HOME }}
         run: |
-          export ANDROID_SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          export ANDROID_NDK_ROOT="$HOME/.buildozer/android/platform/android-ndk-r25b"
-          yes | buildozer android debug 2>&1 || (yes | buildozer android debug)
+          yes | buildozer android debug 2>&1 | tail -50
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -78,5 +82,3 @@ jobs:
         run: |
           echo "=== bin/ ==="
           ls -la bin/ 2>/dev/null || echo "No bin/ directory"
-          echo "=== .buildozer/ ==="
-          ls -la .buildozer/ 2>/dev/null || echo "No .buildozer/ directory"
